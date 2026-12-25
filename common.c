@@ -30,32 +30,9 @@ const DishRecipe RECIPES[NUM_DISHES] = {
 
 // Komunikat bledu systemowego
 
-void die_perror(const char *msg) {
-    perror(msg);
-    exit(EXIT_FAILURE);
-}
 
 // Usypianie biezacy proces na zadana liczbe mikrosekund i obsluga klawisza EINTR.
 
-void sleep_us(long delay_us) {
-    if (delay_us <= 0) {
-        return;
-    }
-
-    struct timespec req;
-    req.tv_sec = delay_us / 1000000L;
-    req.tv_nsec = (delay_us % 1000000L) * 1000L;
-
-    struct timespec rem;
-    while (nanosleep(&req, &rem) == -1) {
-        if (errno == EINTR) {
-            req = rem;
-            continue;
-        }
-        perror("nanosleep");
-        break;
-    }
-}
 
 // Wykonanie pojedynczej operacje na semaforze System V z obsluga EINTR.
 
