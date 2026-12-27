@@ -85,3 +85,65 @@ void sem_unlock(int semid, unsigned short sem_num) {
         perror("sem_unlock (semop)");
     }
 }
+
+// Obsluga logow
+
+// Walidacja danych wejsciowych uzytkownika z obsluga bledow
+
+int read_int_in_range(const char *prompt, int min_val, int max_val) {
+    char buf[128];
+    for (;;) {
+        if (g_sigint_received) {
+            return -1;
+        }
+
+        printf("%s [%d..%d]: ", prompt, min_val, max_val);
+        fflush(stdout);
+
+        if (fgets(buf, sizeof(buf), stdin) == NULL) {
+            if (g_sigint_received) {
+                clearerr(stdin);
+                return -1;
+            }
+            if (feof(stdin)) {
+                fprintf(stderr, "\nBlad: nieoczekiwany koniec strumienia wejsciowego.\n");
+                exit(EXIT_FAILURE);
+            }
+            if (errno == EINTR) {
+                clearerr(stdin);
+                continue;
+            }
+            perror("fgets");
+            clearerr(stdin);
+            continue;
+        }
+
+        /* Usun znak nowej linii */
+        buf[strcspn(buf, "\r\n")] = '\0';
+
+        if (buf[0] == '\0') {
+            fprintf(stderr, "Blad walidacji: nie podano zadnej wartosci. Wpisz liczbe calkowita.\n");
+            continue;
+        }
+
+        char *endptr = NULL;
+        errno = 0;
+        long val = strtol(buf, &endptr, 10);
+
+        if (errno == ERANGE) {
+            fprintf(stderr, "Blad walidacji: liczba poza zakresem typu long.\n");
+            continue;
+        }
+        if (endptr == buf || *endptr != '\0') {
+            fprintf(stderr, "Blad walidacji: '%s' nie jest poprawna liczba calkowita (nie wpisuj liter ani spacji).\n", buf);
+            continue;
+        }
+        if (val < min_val || val > max_val) {
+            fprintf(stderr, "Blad walidacji: wartosc %ld jest poza dozwolonym zakresem [%d..%d].\n",
+                    val, min_val, max_val);
+            continue;
+        }
+
+        return (int)val;
+    }
+
