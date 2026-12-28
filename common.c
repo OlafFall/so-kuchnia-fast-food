@@ -88,6 +88,43 @@ void sem_unlock(int semid, unsigned short sem_num) {
 
 // Obsluga logow
 
+void log_event(int semid, const char *role, const char *fmt, ...) {
+    time_t now = time(NULL);
+    struct tm tm_buf;
+    localtime_r(&now, &tm_buf);
+
+    char time_str[32];
+    strftime(time_str, sizeof(time_str), "%Y-%m-%d %H:%M:%S", &tm_buf);
+
+    char msg_buf[512];
+    va_list args;
+    va_start(args, fmt);
+    vsnprintf(msg_buf, sizeof(msg_buf), fmt, args);
+    va_end(args);
+
+    sem_lock(semid, SEM_LOG_MUTEX);
+
+    int fd = open(LOG_FILE, O_WRONLY | O_CREAT | O_APPEND, IPC_PERMS);
+    if (fd == -1) {
+        perror("open (LOG_FILE)");
+    } else {
+        char line_buf[640];
+        int len = snprintf(line_buf, sizeof(line_buf),
+                           "[%s] [PID:%d] [%s] %s\n",
+                           time_str, getpid(), role, msg_buf);
+        if (len > 0) {
+            if (write(fd, line_buf, (size_t)len) == -1) {
+                perror("write (LOG_FILE)");
+            }
+        }
+        if (close(fd) == -1) {
+            perror("close (LOG_FILE)");
+        }
+    }
+
+    sem_unlock(semid, SEM_LOG_MUTEX);
+}
+
 // Walidacja danych wejsciowych uzytkownika z obsluga bledow
 
 int read_int_in_range(const char *prompt, int min_val, int max_val) {
