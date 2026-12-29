@@ -155,7 +155,7 @@ int read_int_in_range(const char *prompt, int min_val, int max_val) {
             continue;
         }
 
-        /* Usun znak nowej linii */
+        // Usun znak nowej linii
         buf[strcspn(buf, "\r\n")] = '\0';
 
         if (buf[0] == '\0') {
@@ -184,3 +184,77 @@ int read_int_in_range(const char *prompt, int min_val, int max_val) {
         return (int)val;
     }
 
+// Obliczenie lacznej liczby zajetych jednostek magazynowych.
+
+int calculate_used_units(const int stock[NUM_INGREDIENTS]) {
+    int total = 0;
+    for (int i = 0; i < NUM_INGREDIENTS; i++) {
+        total += stock[i] * INGREDIENTS[i].units;
+    }
+    return total;
+}
+
+// Zapisanie aktualnego stanu magazynu do pliku tekstowego.
+
+int save_warehouse_to_file(const SharedState *state) {
+    int fd = open(WAREHOUSE_FILE, O_WRONLY | O_CREAT | O_TRUNC, IPC_PERMS);
+    if (fd == -1) {
+        perror("open (save WAREHOUSE_FILE)");
+        return -1;
+    }
+
+    char buf[256];
+    int offset = 0;
+    for (int i = 0; i < NUM_INGREDIENTS; i++) {
+        offset += snprintf(buf + offset, sizeof(buf) - (size_t)offset, "%d\n", state->stock[i]);
+    }
+
+    if (write(fd, buf, (size_t)offset) == -1) {
+        perror("write (save WAREHOUSE_FILE)");
+        close(fd);
+        return -1;
+    }
+
+    if (close(fd) == -1) {
+        perror("close (save WAREHOUSE_FILE)");
+        return -1;
+    }
+    return 0;
+}
+
+// Odtworzenie stanu magazynu z pliku tekstowego przy ponownym uruchomieniu.
+
+int load_warehouse_from_file(SharedState *state) {
+    FILE *fp = fopen(WAREHOUSE_FILE, "r");
+    if (fp == NULL) {
+        if (errno == ENOENT) {
+            return 0; /* Brak pliku - start z pustym magazynem */
+        }
+        perror("fopen (load WAREHOUSE_FILE)");
+        return -1;
+    }
+
+    int temp_stock[NUM_INGREDIENTS] = {0};
+    for (int i = 0; i < NUM_INGREDIENTS; i++) {
+        if (fscanf(fp, "%d", &temp_stock[i]) != 1 || temp_stock[i] < 0) {
+            fprintf(stderr, "Ostrzezenie: uszkodzony plik stanu magazynu, start z pustym magazynem.\n");
+            fclose(fp);
+            return 0;
+        }
+    }
+
+    fclose(fp);
+
+    int units = calculate_used_units(temp_stock);
+    if (units > state->capacity_P) {
+        fprintf(stderr, "Ostrzezenie: zapisany stan magazynu (%d j.) przekracza pojemnosc P=%d. Start z pustym magazynem.\n",
+                units, state->capacity_P);
+        return 0;
+    }
+
+    for (int i = 0; i < NUM_INGREDIENTS; i++) {
+        state->stock[i] = temp_stock[i];
+    }
+    state->used_units = units;
+    return 1;
+}
