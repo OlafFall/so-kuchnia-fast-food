@@ -30,6 +30,10 @@ const DishRecipe RECIPES[NUM_DISHES] = {
 
 // Komunikat bledu systemowego
 
+void die_perror(const char *msg) {
+    perror(msg);
+    exit(EXIT_FAILURE);
+}
 
 // Usypianie biezacego procesu na zadana liczbe mikrosekund i obsluga klawisza EINTR.
 
@@ -257,4 +261,38 @@ int load_warehouse_from_file(SharedState *state) {
     }
     state->used_units = units;
     return 1;
+}
+
+// Pobranie lub utworzenie segmentu pamieci dzielonej.
+
+int get_shm_id(int create, key_t *out_key) {
+    key_t key = ftok(FTOK_PATH, FTOK_PROJ_SHM);
+    if (key == -1) {
+        die_perror("ftok (shm)");
+    }
+    if (out_key) *out_key = key;
+
+    int flags = create ? (IPC_CREAT | IPC_PERMS) : IPC_PERMS;
+    int shmid = shmget(key, sizeof(SharedState), flags);
+    if (shmid == -1) {
+        die_perror("shmget");
+    }
+    return shmid;
+}
+
+// Pobranie lub utworzenie zestawu semaforow.
+
+int get_sem_id(int create, key_t *out_key) {
+    key_t key = ftok(FTOK_PATH, FTOK_PROJ_SEM);
+    if (key == -1) {
+        die_perror("ftok (sem)");
+    }
+    if (out_key) *out_key = key;
+
+    int flags = create ? (IPC_CREAT | IPC_PERMS) : IPC_PERMS;
+    int semid = semget(key, SEM_COUNT, flags);
+    if (semid == -1) {
+        die_perror("semget");
+    }
+    return semid;
 }
