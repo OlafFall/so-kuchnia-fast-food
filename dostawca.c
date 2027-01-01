@@ -51,5 +51,34 @@ static int get_supplier_ingredients(int id, int out[4]) {
 
     // Rozpoczecie pracy dostawcy 
 	
-    // while () {
-    // }
+    while (!g_stop) {
+        /* Losowe opoznienie dostawy bez busy-waiting */
+        long delay_us = 300000L + (rand() % 700000L);
+        sleep_us(delay_us);
+
+        if (g_stop) break;
+
+        sem_lock(semid, SEM_SHM_MUTEX);
+        if (!state->suppliers_running || !state->warehouse_running || state->save_and_exit) {
+            sem_unlock(semid, SEM_SHM_MUTEX);
+            break;
+        }
+
+        int ing_idx = my_ings[rr_idx % my_count];
+        rr_idx++;
+        int need_units = INGREDIENTS[ing_idx].units;
+
+        if (state->used_units + need_units <= state->capacity_P) {
+            state->stock[ing_idx]++;
+            state->used_units += need_units;
+            log_event(semid, role, "Dostarczono '%s' (+%d j.). Magazyn: %d/%d j.",
+                      INGREDIENTS[ing_idx].name, need_units,
+                      state->used_units, state->capacity_P);
+        } else {
+            log_event(semid, role, "Magazyn pelny (%d/%d j.) - oczekuje z '%s'.",
+                      state->used_units, state->capacity_P,
+                      INGREDIENTS[ing_idx].name);
+        }
+
+        sem_unlock(semid, SEM_SHM_MUTEX);
+    }
