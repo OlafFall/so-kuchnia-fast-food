@@ -46,10 +46,43 @@ static int get_supplier_ingredients(int id, int out[4]) {
 
 // Punkt wejscia procesu dostawcy.
 
-// int main() {
-//     }
+nt main(int argc, char *argv[]) {
+    if (argc < 2) {
+        fprintf(stderr, "Uzycie: %s <numer_dostawcy 1..4>\n", argv[0]);
+        return EXIT_FAILURE;
+    }
 
-    // Rozpoczecie pracy dostawcy 
+    int id = atoi(argv[1]);
+    if (id < 1 || id > NUM_SUPPLIERS) {
+        fprintf(stderr, "Blad: nieprawidlowy numer dostawcy %d.\n", id);
+        return EXIT_FAILURE;
+    }
+
+    struct sigaction sa;
+    memset(&sa, 0, sizeof(sa));
+    sa.sa_handler = handle_stop;
+    sigemptyset(&sa.sa_mask);
+    if (sigaction(SIGUSR1, &sa, NULL) == -1 || sigaction(SIGUSR2, &sa, NULL) == -1) {
+        die_perror("sigaction (dostawca)");
+    }
+
+    srand((unsigned int)(time(NULL) ^ (getpid() << 8)));
+
+    int shmid = get_shm_id(0, NULL);
+    int semid = get_sem_id(0, NULL);
+    SharedState *state = (SharedState *)shmat(shmid, NULL, 0);
+    if (state == (void *)-1) {
+        die_perror("shmat (dostawca)");
+    }
+
+    char role[32];
+    snprintf(role, sizeof(role), "DOSTAWCA-%d", id);
+
+    int my_ings[4];
+    int my_count = get_supplier_ingredients(id, my_ings);
+    log_event(semid, role, "Rozpoczeto prace dostawcy (zrodlo %d).", id);
+
+    int rr_idx = 0; // Rotacja round-robin zapobiegajaca glodzeniu skladnikow 
 	
     while (!g_stop) {
         /* Losowe opoznienie dostawy bez busy-waiting */
@@ -82,3 +115,18 @@ static int get_supplier_ingredients(int id, int out[4]) {
 
         sem_unlock(semid, SEM_SHM_MUTEX);
     }
+	
+	 sem_lock(semid, SEM_SHM_MUTEX);
+    if (state->active_suppliers > 0) {
+        state->active_suppliers--;
+    }
+    sem_unlock(semid, SEM_SHM_MUTEX);
+
+    log_event(semid, role, "Zakonczono prace dostawcy.");
+
+    if (shmdt(state) == -1) {
+        perror("shmdt (dostawca)");
+    }
+    return EXIT_SUCCESS;
+}
+
